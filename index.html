@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Dictionary Battle</title>
+    <style>
+        body { font-family: 'Helvetica Neue', Arial, sans-serif; background-color: #f0f2f5; margin: 0; display: flex; justify-content: center; align-items: center; min-height: 100vh; touch-action: manipulation; }
+        .container { width: 95%; max-width: 900px; background: white; padding: 25px; border-radius: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); text-align: center; }
+        .status-bar { display: flex; justify-content: space-between; margin-bottom: 15px; padding: 15px; background: #f8f9fa; border-radius: 12px; font-size: 1.2rem; font-weight: bold; }
+        .grid { display: grid; gap: 10px; margin: 20px 0; }
+        .card { height: 80px; display: flex; align-items: center; justify-content: center; background: #fff; border: 2px solid #3498db; border-radius: 10px; cursor: pointer; font-size: 0.85rem; font-weight: bold; padding: 5px; transition: 0.2s; overflow: hidden; line-height: 1.2; }
+        .card.selected { border-color: #f1c40f; background: #fffde7; transform: scale(1.02); }
+        .card.matched { visibility: hidden; }
+        .btn { padding: 15px 40px; font-size: 1.2rem; background: #2ecc71; color: white; border: none; border-radius: 50px; cursor: pointer; }
+        .setup-box { background: #eef2f7; padding: 20px; border-radius: 15px; margin: 20px 0; }
+        input[type="text"] { padding: 12px; font-size: 1.2rem; width: 80%; max-width: 450px; border-radius: 10px; border: 2px solid #3498db; text-align: center; margin-bottom: 10px; }
+        .p1-color { color: #e74c3c; } .p2-color { color: #3498db; }
+        .hidden { display: none; }
+        .info-text { font-size: 0.85rem; color: #555; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="setup-screen">
+        <h1>My Dictionary Battle</h1>
+        <div class="setup-box">
+            <p>出題する番号を入力してください（1〜315）：</p>
+            <input type="text" id="id-input" placeholder="例: 1-10, 50, 100-105" value="1-6">
+            <p class="info-text">「1, 5, 10」や「20-30」のように入力できます</p>
+        </div>
+        <button class="btn" onclick="prepareGame()">セットアップ完了</button>
+    </div>
+
+    <div id="game-area" class="hidden">
+        <div class="status-bar">
+            <div id="player-label">P1のターン</div>
+            <div>⏱ <span id="timer">0.0</span>s</div>
+        </div>
+        <div id="game-board" class="grid"></div>
+        <div id="next-ready" class="hidden">
+            <button class="btn" id="start-btn" onclick="startTimer()"></button>
+        </div>
+    </div>
+
+    <div id="result-screen" class="hidden">
+        <h2 id="winner-text" style="font-size: 2.2rem;"></h2>
+        <div style="font-size: 1.5rem; margin-bottom: 25px;">
+            <p>Player 1: <span id="p1-final" class="p1-color"></span></p>
+            <p>Player 2: <span id="p2-final" class="p2-color"></span></p>
+        </div>
+        <button class="btn" onclick="location.reload()">タイトルへ戻る</button>
+    </div>
+</div>
+
+<script>
+    // PDFの全単語データを可能な限り再現
+    const masterData = {
+        1: {en:"subject", ja:"教科"}, 2: {en:"Japanese", ja:"日本語"}, 3: {en:"English", ja:"英語"}, 4: {en:"math", ja:"数学"}, 5: {en:"science", ja:"理科"}, 6: {en:"social studies", ja:"社会科"}, 7: {en:"music", ja:"音楽"}, 8: {en:"P.E.", ja:"体育"}, 9: {en:"art", ja:"芸術、美術"}, 10: {en:"moral education", ja:"道徳"},
+        11: {en:"food", ja:"食べ物"}, 12: {en:"beef", ja:"牛肉"}, 13: {en:"chicken", ja:"とり肉"}, 14: {en:"egg", ja:"卵"}, 15: {en:"fish", ja:"魚"}, 16: {en:"pork", ja:"豚肉"}, 17: {en:"rice", ja:"米"}, 18: {en:"bread", ja:"パン"}, 19: {en:"curry and rice", ja:"カレーライス"}, 20: {en:"French fries", ja:"フライドポテト"},
+        21: {en:"hamburger", ja:"ハンバーガー"}, 22: {en:"pizza", ja:"ピザ"}, 23: {en:"rice ball", ja:"おにぎり"}, 24: {en:"salad", ja:"サラダ"}, 25: {en:"sandwich", ja:"サンドイッチ"}, 26: {en:"steak", ja:"ステーキ"}, 27: {en:"fruit", ja:"果物"}, 28: {en:"vegetable", ja:"野菜"}, 29: {en:"apple", ja:"リンゴ"}, 30: {en:"banana", ja:"バナナ"},
+        31: {en:"cherry", ja:"サクランボ"}, 32: {en:"grape", ja:"ブドウ"}, 33: {en:"lemon", ja:"レモン"}, 34: {en:"orange", ja:"オレンジ"}, 35: {en:"peach", ja:"モモ"}, 36: {en:"pineapple", ja:"パイン"}, 37: {en:"potato", ja:"ジャガイモ"}, 38: {en:"tomato", ja:"トマト"}, 39: {en:"watermelon", ja:"スイカ"}, 40: {en:"dessert", ja:"デザート"},
+        41: {en:"drink", ja:"飲み物"}, 42: {en:"cake", ja:"ケーキ"}, 43: {en:"chocolate", ja:"チョコ"}, 44: {en:"ice cream", ja:"アイス"}, 45: {en:"pie", ja:"パイ"}, 46: {en:"popcorn", ja:"ポップコーン"}, 47: {en:"pudding", ja:"プリン"}, 48: {en:"coffee", ja:"コーヒー"}, 49: {en:"green tea", ja:"緑茶"}, 50: {en:"juice", ja:"ジュース"},
+        51: {en:"milk", ja:"牛乳"}, 52: {en:"tea", ja:"紅茶"}, 53: {en:"water", ja:"水"}, 54: {en:"sport", ja:"スポーツ"}, 55: {en:"badminton", ja:"バドミントン"}, 56: {en:"baseball", ja:"野球"}, 57: {en:"basketball", ja:"バスケ"}, 58: {en:"judo", ja:"柔道"}, 59: {en:"rugby", ja:"ラグビー"}, 60: {en:"skateboarding", ja:"スケボー"},
+        61: {en:"skiing", ja:"スキー"}, 62: {en:"soccer", ja:"サッカー"}, 63: {en:"table tennis", ja:"卓球"}, 64: {en:"tennis", ja:"テニス"}, 65: {en:"volleyball", ja:"バレー"}, 66: {en:"wheelchair basketball", ja:"車いすバスケ"}, 67: {en:"animal", ja:"動物"}, 68: {en:"bear", ja:"クマ"}, 69: {en:"bird", ja:"鳥"}, 70: {en:"cat", ja:"ネコ"},
+        71: {en:"dog", ja:"イヌ"}, 72: {en:"fish", ja:"魚"}, 73: {en:"fox", ja:"キツネ"}, 74: {en:"lion", ja:"ライオン"}, 75: {en:"monkey", ja:"サル"}, 76: {en:"panda", ja:"パンダ"}, 77: {en:"pig", ja:"豚"}, 78: {en:"tiger", ja:"トラ"}, 79: {en:"zebra", ja:"シマウマ"}, 80: {en:"cow", ja:"牛"},
+        81: {en:"horse", ja:"馬"}, 82: {en:"heart", ja:"ハート"}, 83: {en:"star", ja:"星型"}, 84: {en:"big", ja:"大きい"}, 85: {en:"small", ja:"小さい"}, 86: {en:"long", ja:"長い"}, 87: {en:"short", ja:"短い"}, 88: {en:"old", ja:"古い"}, 89: {en:"new", ja:"新しい"}, 90: {en:"hard", ja:"かたい"},
+        91: {en:"soft", ja:"やわらかい"}, 92: {en:"fast", ja:"速い"}, 93: {en:"slow", ja:"遅い"}, 94: {en:"beautiful", ja:"美しい"}, 95: {en:"nice", ja:"すてきな"}, 96: {en:"color", ja:"色"}, 97: {en:"black", ja:"黒"}, 98: {en:"blue", ja:"青"}, 99: {en:"brown", ja:"茶色"}, 100: {en:"green", ja:"緑"},
+        101: {en:"orange", ja:"橙"}, 102: {en:"pink", ja:"桃"}, 103: {en:"purple", ja:"紫"}, 104: {en:"red", ja:"赤"}, 105: {en:"white", ja:"白"}, 106: {en:"yellow", ja:"黄"}, 107: {en:"cool", ja:"かっこいい"}, 108: {en:"cute", ja:"かわいい"}, 109: {en:"famous", ja:"有名な"}, 110: {en:"friendly", ja:"親しみのある"},
+        111: {en:"kind", ja:"親切な"}, 112: {en:"strong", ja:"強い"}, 113: {en:"brave", ja:"勇敢な"}, 114: {en:"funny", ja:"おもしろい"}, 115: {en:"smart", ja:"賢い"}, 116: {en:"salty", ja:"塩辛い"}, 117: {en:"sour", ja:"酸っぱい"}, 118: {en:"spicy", ja:"辛い"}, 119: {en:"hot", ja:"熱い"}, 120: {en:"cold", ja:"冷たい"},
+        121: {en:"delicious", ja:"おいしい"}, 122: {en:"bitter", ja:"苦い"}, 123: {en:"fresh", ja:"新鮮な"}, 124: {en:"sweet", ja:"甘い"}, 125: {en:"exciting", ja:"興奮する"}, 126: {en:"fine", ja:"元気な"}, 127: {en:"fun", ja:"楽しい"}, 128: {en:"good", ja:"良い"}, 129: {en:"interesting", ja:"興味深い"}, 130: {en:"angry", ja:"怒った"},
+        131: {en:"happy", ja:"幸せ"}, 132: {en:"hungry", ja:"空腹"}, 133: {en:"sad", ja:"悲しい"}, 134: {en:"sleepy", ja:"眠い"}, 135: {en:"thirsty", ja:"のど渇いた"}, 136: {en:"season", ja:"季節"}, 137: {en:"always", ja:"いつも"}, 138: {en:"usually", ja:"たいてい"}, 139: {en:"sometimes", ja:"ときどき"}, 140: {en:"never", ja:"決して〜ない"},
+        141: {en:"morning", ja:"朝"}, 142: {en:"afternoon", ja:"午後"}, 143: {en:"evening", ja:"夕方"}, 144: {en:"night", ja:"夜"}, 145: {en:"spring", ja:"春"}, 146: {en:"summer", ja:"夏"}, 147: {en:"autumn", ja:"秋"}, 148: {en:"fall", ja:"秋"}, 149: {en:"winter", ja:"冬"}, 150: {en:"get up", ja:"起きる"},
+        151: {en:"wash my face", ja:"顔を洗う"}, 152: {en:"brush my teeth", ja:"歯を磨く"}, 153: {en:"eat breakfast", ja:"朝食"}, 154: {en:"take out garbage", ja:"ゴミ出し"}, 155: {en:"leave home", ja:"家を出る"}, 156: {en:"go to school", ja:"登校"}, 157: {en:"study math", ja:"数学勉強"}, 158: {en:"eat lunch", ja:"昼食"}, 159: {en:"clean the room", ja:"掃除"}, 160: {en:"practice soccer", ja:"サッカー練習"},
+        161: {en:"go home", ja:"帰宅"}, 162: {en:"do homework", ja:"宿題"}, 163: {en:"walk my dog", ja:"犬の散歩"}, 164: {en:"eat dinner", ja:"夕食"}, 165: {en:"wash dishes", ja:"皿洗い"}, 166: {en:"take a bath", ja:"入浴"}, 167: {en:"go to bed", ja:"寝る"}, 168: {en:"cook", ja:"料理する"}, 169: {en:"draw pictures", ja:"絵を描く"}, 170: {en:"drink tea", ja:"お茶を飲む"},
+        171: {en:"go to the library", ja:"図書館へ行く"}, 172: {en:"go to the park", ja:"公園へ行く"}, 173: {en:"listen to music", ja:"音楽を聴く"}, 174: {en:"make cakes", ja:"ケーキを作る"}, 175: {en:"play the guitar", ja:"ギターを弾く"}, 176: {en:"read books", ja:"本を読む"}, 177: {en:"ride my bike", ja:"自転車に乗る"}, 178: {en:"run", ja:"走る"}, 179: {en:"watch a movie", ja:"映画を見る"}, 180: {en:"sing", ja:"歌う"},
+        181: {en:"swim", ja:"泳ぐ"}, 182: {en:"talk with friend", ja:"友達と話す"}, 183: {en:"use a computer", ja:"PCを使う"}, 184: {en:"watch TV", ja:"テレビを見る"}, 185: {en:"write a letter", ja:"手紙を書く"}, 186: {en:"play cards", ja:"トランプをする"}, 187: {en:"jump rope", ja:"縄跳びをする"}, 188: {en:"make a fun quiz", ja:"クイズを作る"}, 189: {en:"enjoy", ja:"楽しむ"}, 190: {en:"go camping", ja:"キャンプに行く"},
+        191: {en:"go fishing", ja:"釣りに行く"}, 192: {en:"go hiking", ja:"ハイキングに行く"}, 193: {en:"go jogging", ja:"ジョギングに行く"}, 194: {en:"go shopping", ja:"買い物に行く"}, 195: {en:"go surfing", ja:"サーフィンに行く"}, 196: {en:"club", ja:"部活動"}, 197: {en:"lesson", ja:"習い事"}, 198: {en:"art", ja:"美術"}, 199: {en:"brass band", ja:"吹奏楽"}, 200: {en:"calligraphy", ja:"書道"},
+        201: {en:"chorus", ja:"合唱"}, 202: {en:"computer", ja:"コンピュータ"}, 203: {en:"cooking", ja:"料理"}, 204: {en:"dance", ja:"ダンス"}, 205: {en:"drama", ja:"演劇"}, 206: {en:"English", ja:"英語"}, 207: {en:"newspaper", ja:"新聞"}, 208: {en:"science", ja:"理科"}, 209: {en:"swimming", ja:"水泳"}, 210: {en:"drum", ja:"ドラム"},
+        211: {en:"guitar", ja:"ギター"}, 212: {en:"piano", ja:"ピアノ"}, 213: {en:"recorder", ja:"リコーダー"}, 214: {en:"trumpet", ja:"トランペット"}, 215: {en:"violin", ja:"バイオリン"}, 216: {en:"Sunday", ja:"日曜日"}, 217: {en:"Monday", ja:"月曜日"}, 218: {en:"Tuesday", ja:"火曜日"}, 219: {en:"Wednesday", ja:"水曜日"}, 220: {en:"Thursday", ja:"木曜日"},
+        221: {en:"Friday", ja:"金曜日"}, 222: {en:"Saturday", ja:"土曜日"}, 223: {en:"time", ja:"時刻"}, 224: {en:"one", ja:"1"}, 225: {en:"two", ja:"2"}, 226: {en:"three", ja:"3"}, 227: {en:"four", ja:"4"}, 228: {en:"five", ja:"5"}, 229: {en:"six", ja:"6"}, 230: {en:"seven", ja:"7"},
+        231: {en:"eight", ja:"8"}, 232: {en:"nine", ja:"9"}, 233: {en:"ten", ja:"10"}, 234: {en:"eleven", ja:"11"}, 235: {en:"twelve", ja:"12"}, 236: {en:"five", ja:"5"}, 237: {en:"ten", ja:"10"}, 238: {en:"fifteen", ja:"15"}, 239: {en:"twenty", ja:"20"}, 240: {en:"twenty-five", ja:"25"},
+        241: {en:"thirty", ja:"30"}, 242: {en:"thirty-five", ja:"35"}, 243: {en:"forty", ja:"40"}, 244: {en:"forty-five", ja:"45"}, 245: {en:"fifty", ja:"50"}, 246: {en:"fifty-five", ja:"55"}, 257: {en:"a.m.", ja:"午前"}, 258: {en:"p.m.", ja:"午後"}, 259: {en:"beach", ja:"砂浜"}, 260: {en:"flower", ja:"花"},
+        261: {en:"lake", ja:"湖"}, 262: {en:"mountain", ja:"山"}, 263: {en:"river", ja:"川"}, 264: {en:"sea", ja:"海"}, 265: {en:"country", ja:"国"}, 266: {en:"Australia", ja:"オーストラリア"}, 267: {en:"Brazil", ja:"ブラジル"}, 268: {en:"Canada", ja:"カナダ"}, 269: {en:"China", ja:"中国"}, 270: {en:"Egypt", ja:"エジプト"},
+        271: {en:"France", ja:"フランス"}, 272: {en:"India", ja:"インド"}, 273: {en:"Japan", ja:"日本"}, 274: {en:"South Korea", ja:"韓国"}, 275: {en:"Spain", ja:"スペイン"}, 276: {en:"the U.K.", ja:"英国"}, 277: {en:"the U.S.A.", ja:"アメリカ"}, 278: {en:"Germany", ja:"ドイツ"}, 279: {en:"Italy", ja:"イタリア"}, 280: {en:"Russia", ja:"ロシア"},
+        281: {en:"Singapore", ja:"シンガポール"}, 282: {en:"Thailand", ja:"タイ"}, 283: {en:"Turkey", ja:"トルコ"}, 284: {en:"bag", ja:"袋"}, 285: {en:"book", ja:"本"}, 286: {en:"clock", ja:"時計"}, 287: {en:"computer", ja:"PC"}, 288: {en:"hat", ja:"帽子"}, 289: {en:"notebook", ja:"ノート"}, 290: {en:"pen", ja:"ペン"},
+        291: {en:"pencil", ja:"鉛筆"}, 292: {en:"pencil case", ja:"筆箱"}, 293: {en:"ruler", ja:"定規"}, 294: {en:"scissors", ja:"はさみ"}, 295: {en:"watch", ja:"腕時計"}, 296: {en:"cap", ja:"帽子"}, 297: {en:"cup", ja:"カップ"}, 298: {en:"eraser", ja:"消しゴム"}, 299: {en:"pants", ja:"ズボン"}, 300: {en:"shoe", ja:"靴"},
+        301: {en:"T-shirt", ja:"Tシャツ"}, 302: {en:"amusement park", ja:"遊園地"}, 303: {en:"aquarium", ja:"水族館"}, 304: {en:"castle", ja:"城"}, 305: {en:"hospital", ja:"病院"}, 306: {en:"house", ja:"家"}, 307: {en:"museum", ja:"博物館"}, 308: {en:"restaurant", ja:"レストラン"}, 309: {en:"shrine", ja:"神社"}, 310: {en:"stadium", ja:"競技場"},
+        311: {en:"station", ja:"駅"}, 312: {en:"temple", ja:"寺"}, 313: {en:"zoo", ja:"動物園"}, 314: {en:"elementary school", ja:"小学校"}, 315: {en:"junior high school", ja:"中学校"}
+    };
+
+    let gameWords = [];
+    let currentPlayer = 1;
+    let p1Time = 0, p2Time = 0;
+    let startTime, timerInterval, firstCard, secondCard, lockBoard, matchedCount;
+
+    function parseIds(input) {
+        const ids = new Set();
+        const parts = input.split(',');
+        parts.forEach(part => {
+            if (part.includes('-')) {
+                const [start, end] = part.split('-').map(n => parseInt(n.trim()));
+                for (let i = start; i <= end; i++) if(masterData[i]) ids.add(i);
+            } else {
+                const n = parseInt(part.trim());
+                if (masterData[n]) ids.add(n);
+            }
+        });
+        return Array.from(ids).map(id => masterData[id]);
+    }
+
+    function prepareGame() {
+        const inputVal = document.getElementById('id-input').value;
+        gameWords = parseIds(inputVal);
+        if (gameWords.length < 2) return alert("単語を2つ以上選んでください");
+        document.getElementById('setup-screen').classList.add('hidden');
+        document.getElementById('game-area').classList.remove('hidden');
+        showReadyButton();
+    }
+
+    function showReadyButton() {
+        document.getElementById('game-board').classList.add('hidden');
+        document.getElementById('next-ready').classList.remove('hidden');
+        const btn = document.getElementById('start-btn');
+        btn.innerText = `Player ${currentPlayer} 開始！`;
+        btn.style.backgroundColor = (currentPlayer === 1) ? "#e74c3c" : "#3498db";
+    }
+
+    function startTimer() {
+        document.getElementById('next-ready').classList.add('hidden');
+        document.getElementById('game-board').classList.remove('hidden');
+        matchedCount = 0;
+        renderBoard();
+        startTime = Date.now();
+        timerInterval = setInterval(() => {
+            document.getElementById('timer').innerText = ((Date.now() - startTime) / 1000).toFixed(1);
+        }, 100);
+    }
+
+    function renderBoard() {
+        const board = document.getElementById('game-board');
+        board.innerHTML = '';
+        let cards = [];
+        gameWords.forEach(w => cards.push({txt: w.en, id: w.en}, {txt: w.ja, id: w.en}));
+        cards.sort(() => Math.random() - 0.5);
+        const cols = gameWords.length > 12 ? 6 : (gameWords.length > 8 ? 5 : 4);
+        board.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+        cards.forEach(c => {
+            const div = document.createElement('div');
+            div.className = 'card'; div.innerText = c.txt; div.dataset.id = c.id;
+            div.onclick = () => {
+                if (lockBoard || div.classList.contains('matched') || div === firstCard) return;
+                div.classList.add('selected');
+                if (!firstCard) { firstCard = div; return; }
+                secondCard = div; lockBoard = true;
+                if (firstCard.dataset.id === secondCard.dataset.id) {
+                    setTimeout(() => {
+                        firstCard.classList.add('matched'); secondCard.classList.add('matched');
+                        matchedCount += 2; [firstCard, secondCard, lockBoard] = [null, null, false];
+                        if (matchedCount === gameWords.length * 2) finishTurn();
+                    }, 300);
+                } else {
+                    setTimeout(() => {
+                        firstCard.classList.remove('selected'); secondCard.classList.remove('selected');
+                        [firstCard, secondCard, lockBoard] = [null, null, false];
+                    }, 600);
+                }
+            };
+            board.appendChild(div);
+        });
+    }
+
+    function finishTurn() {
+        clearInterval(timerInterval);
+        const elapsed = (Date.now() - startTime) / 1000;
+        if (currentPlayer === 1) {
+            p1Time = elapsed; currentPlayer = 2; showReadyButton();
+        } else {
+            p2Time = elapsed; showResult();
+        }
+    }
+
+    function showResult() {
+        document.getElementById('game-area').classList.add('hidden');
+        document.getElementById('result-screen').classList.remove('hidden');
+        document.getElementById('p1-final').innerText = p1Time.toFixed(1) + "s";
+        document.getElementById('p2-final').innerText = p2Time.toFixed(1) + "s";
+        const msg = document.getElementById('winner-text');
+        if (p1Time < p2Time) msg.innerHTML = "🏆 <span class='p1-color'>P1 WIN!</span>";
+        else if (p2Time < p1Time) msg.innerHTML = "🏆 <span class='p2-color'>P2 WIN!</span>";
+        else msg.innerText = "DRAW!";
+    }
+</script>
+</body>
+</html>
